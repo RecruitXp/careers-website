@@ -1,5 +1,8 @@
 FROM node:22-alpine
 
+ARG BUILD_VERSION=
+ENV BUILD_VERSION=$BUILD_VERSION
+
 WORKDIR /app
 
 # Install dependencies (express + tailwindcss for the build step)
@@ -17,7 +20,7 @@ RUN npx tailwindcss \
       --minify
 
 # Copy server
-COPY server.js .
+COPY server.js telemetry.cjs ./
 
 EXPOSE 3000
 

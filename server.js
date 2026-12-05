@@ -1,5 +1,8 @@
 'use strict';
 
+// Before express: the instrumentation patches it when it is required.
+require('./telemetry.cjs');
+
 const express = require('express');
 const fs      = require('fs');
 const path    = require('path');
