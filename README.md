@@ -77,6 +77,14 @@ All configuration is environment variables, read once at startup.
 The browser is never given your API key or any RecruitXp URL directly — `/config.js` hands out
 relative `/api/proxy/*` paths, and this server attaches the key on every call.
 
+## Telemetry
+
+Traces and metrics are exported over OTLP/HTTP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; without
+it nothing leaves the process. `telemetry.cjs` is loaded before Express, so the instrumentation sees
+every request. The image takes `BUILD_VERSION` as a build argument (`--build-arg BUILD_VERSION=1.2.3`)
+and reports it as `service.version`; without it the attribute is omitted. The query string is removed
+from request spans.
+
 ## Routes
 
 | Route | Behaviour |
@@ -116,6 +124,8 @@ npm test
 careers-website/
 ├── server.js         # Express server: API key auth, jobs fetch + cache, JSON-LD, sitemap, proxy routes
 ├── server.test.js
+├── telemetry.cjs     # OpenTelemetry setup, loaded before Express (active only with OTEL_EXPORTER_OTLP_ENDPOINT)
+├── telemetry.test.js
 ├── public/
 │   ├── index.html    # Listing shell — <!--SERVER_HEAD--> and {{COMPANY_*}} are the injection points
 │   ├── job.html      # Job page shell — same
