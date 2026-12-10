@@ -49,7 +49,6 @@ const cfg = {
   // job-service can require a valid API key on every route without breaking the public apply flow.
   applicantsUrl:   process.env.APPLICANTS_URL   || '',
   cvParseUrl:      process.env.CV_PARSE_URL     || '',
-  applicationsUrl: process.env.APPLICATIONS_URL || '',
   // Keeps the whole site out of search engines: a demo or sample deployment has no business being
   // indexed, and a sitemap or canonical on it would claim the opposite. Off by default, because a
   // real careers site exists to be found.
@@ -422,9 +421,8 @@ app.get('/config.js', (_req, res) => {
     // existing "no URLs configured → dev/demo mode" fallback when the real upstream env vars
     // aren't set.
     apply: {
-      applicantsUrl:   cfg.applicantsUrl   ? '/api/proxy/applicants'          : '',
+      applyUrl:        cfg.applicantsUrl   ? '/api/proxy/apply'               : '',
       cvParseUrl:      cfg.cvParseUrl      ? '/api/proxy/applicants/parse-cv' : '',
-      applicationsUrl: cfg.applicationsUrl ? '/api/proxy/applications'       : '',
     },
   }, null, 2)};`;
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
@@ -433,12 +431,10 @@ app.get('/config.js', (_req, res) => {
 });
 
 // ── Candidate-facing proxy routes — attach the API key, forward to the real backend ────────── //
-// job.js does `urls.applicantsUrl + '/import-cv'`, so the path below must line up with the
-// `/api/proxy/applicants` value handed out in /config.js above.
-app.post('/api/proxy/applicants', proxyToBackend(cfg.applicantsUrl));
-app.post('/api/proxy/applicants/import-cv', proxyToBackend(`${cfg.applicantsUrl}/import-cv`));
+// One call stores the applicant and the application together (applicant-service's /apply), so a
+// refused application never leaves an applicant behind.
+app.post('/api/proxy/apply', proxyToBackend(`${cfg.applicantsUrl}/apply`));
 app.post('/api/proxy/applicants/parse-cv', proxyToBackend(cfg.cvParseUrl));
-app.post('/api/proxy/applications', proxyToBackend(cfg.applicationsUrl));
 
 // ── /robots.txt ───────────────────────────────────────────────────────────── //
 app.get('/robots.txt', (_req, res) => {

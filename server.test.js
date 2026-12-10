@@ -114,7 +114,6 @@ before(async () => {
   // `cfg.xUrl ? '/api/proxy/...' : ''` ternary in a single module load.
   process.env.APPLICANTS_URL = `http://localhost:${backendPort}/applicants`;
   process.env.CV_PARSE_URL = '';
-  process.env.APPLICATIONS_URL = `http://localhost:${backendPort}/applications`;
   process.env.JOBS_API_URL = `http://localhost:${jobsApiPort}/api/published-jobs`;
   process.env.BASE_URL = 'https://careers.example.test';
   process.env.COMPANY_NAME = 'Example Client Ltd';
@@ -143,15 +142,16 @@ describe('proxyToBackend (via the real Express app) and /config.js', () => {
     await new Promise((resolve) => appServer.close(resolve));
   });
 
-  test('attaches the API key, forwarding to the configured applicants proxy target', async () => {
+  test('attaches the API key, forwarding the single apply call to applicant-service', async () => {
     backendRequests = [];
 
-    const res = await fetch(`http://localhost:${appPort}/api/proxy/applicants`, { method: 'POST' });
+    const res = await fetch(`http://localhost:${appPort}/api/proxy/apply`, { method: 'POST' });
     const body = await res.json();
 
     assert.equal(res.status, 200);
     assert.deepEqual(body, { echoed: true });
     assert.equal(backendRequests.length, 1);
+    assert.equal(backendRequests[0].url, '/applicants/apply');
     assert.equal(backendRequests[0].headers['x-api-key'], API_KEY);
     // Never the old M2M shape — this site holds no bearer token or tenant header any more.
     assert.equal(backendRequests[0].headers.authorization, undefined);
@@ -162,8 +162,7 @@ describe('proxyToBackend (via the real Express app) and /config.js', () => {
     const res = await fetch(`http://localhost:${appPort}/config.js`);
     const body = await res.text();
 
-    assert.match(body, /"applicantsUrl":\s*"\/api\/proxy\/applicants"/);
-    assert.match(body, /"applicationsUrl":\s*"\/api\/proxy\/applications"/);
+    assert.match(body, /"applyUrl":\s*"\/api\/proxy\/apply"/);
     assert.match(body, /"cvParseUrl":\s*""/);
   });
 

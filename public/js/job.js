@@ -154,16 +154,6 @@
     first: 'f-first', last: 'f-last', email: 'f-email', phone: 'f-phone',
     linkedin: 'f-linkedin', yoe: 'f-yoe', cv: 'f-cv', terms: 'f-terms',
   };
-  var applicantMemory = ApplyRules.createApplicantMemory(sessionStorageOrNull());
-
-  function sessionStorageOrNull() {
-    try {
-      return window.sessionStorage;
-    } catch (storageError) {
-      console.error('[apply] sessionStorage is not available', storageError);
-      return null;
-    }
-  }
 
   function clearFieldErrors() {
     Object.keys(FIELD_INPUTS).forEach(function(key) {
@@ -301,9 +291,8 @@
   }
 
   // ── 9. Form submit ──────────────────────────────────────────────────────── //
-  // A refused request: which call failed, its status (0 = no answer) and its JSON body.
-  function ApplyRequestError(step, status, body) {
-    this.step   = step;
+  // A refused request: its status (0 = no answer) and its JSON body.
+  function ApplyRequestError(status, body) {
     this.status = status;
     this.body   = body || {};
   }
@@ -315,15 +304,15 @@
     });
   }
 
-  function postOrThrow(step, url, init) {
+  function postOrThrow(url, init) {
     return fetch(url, init)
       .catch(function(networkError) {
-        console.error('[apply] ' + step + ' request failed', networkError);
-        throw new ApplyRequestError(step, 0, {});
+        console.error('[apply] request failed', networkError);
+        throw new ApplyRequestError(0, {});
       })
       .then(function(res) {
         return readJsonOrEmpty(res).then(function(body) {
-          if (!res.ok) throw new ApplyRequestError(step, res.status, body);
+          if (!res.ok) throw new ApplyRequestError(res.status, body);
           return body;
         });
       });
@@ -346,7 +335,6 @@
     var country   = document.getElementById('f-country').value.trim();
     var yoe       = document.getElementById('f-yoe').value.trim();
     var linkedin  = document.getElementById('f-linkedin').value.trim();
-    var remotePreference  = '';
     var willingToRelocate = document.getElementById('f-relocate').checked;
     var cvFile    = document.getElementById('f-cv').files && document.getElementById('f-cv').files[0];
     var termsChecked = document.getElementById('f-terms').checked;
@@ -380,90 +368,39 @@
 
     var urls = CONFIG.apply;
 
-    if (!urls.applicantsUrl || !urls.applicationsUrl) {
+    if (!urls.applyUrl) {
       // Demo mode — simulate success without hitting the DB
       setTimeout(showSuccess, 700);
       return;
     }
 
-    function createApplicant() {
-      if (cvFile) {
-        var fd = new FormData();
-        fd.append('file', cvFile);
-        fd.append('FirstName', firstName);
-        fd.append('LastName', lastName);
-        fd.append('Email', email);
-        if (phone)    fd.append('Phone',             phone);
-        if (position) fd.append('CurrentJobTitle',   position);
-        if (company)  fd.append('CurrentCompany',    company);
-        if (city)     fd.append('City',              city);
-        if (country)  fd.append('Country',           country);
-        if (yoe)      fd.append('YearsOfExperience', yoe);
-        if (linkedin) fd.append('LinkedInUrl',       linkedin);
-        if (remotePreference)  fd.append('Tags',              remotePreference);
-        if (willingToRelocate) fd.append('WillingToRelocate', 'true');
-        if (parsedSkills.length) fd.append('Skills', JSON.stringify(parsedSkills));
-        fd.append('GdprConsentGiven', 'true');
+    // One request: the applicant and the application are stored together or not at all.
+    var fd = new FormData();
+    if (cvFile) fd.append('file', cvFile);
+    fd.append('JobId', jobId);
+    fd.append('FirstName', firstName);
+    fd.append('LastName', lastName);
+    fd.append('Email', email);
+    fd.append('Phone', phone);
+    if (position) fd.append('CurrentJobTitle',   position);
+    if (company)  fd.append('CurrentCompany',    company);
+    if (city)     fd.append('City',              city);
+    if (country)  fd.append('Country',           country);
+    if (yoe)      fd.append('YearsOfExperience', yoe);
+    if (linkedin) fd.append('LinkedInUrl',       linkedin);
+    if (willingToRelocate)   fd.append('WillingToRelocate', 'true');
+    if (parsedSkills.length) fd.append('Skills', JSON.stringify(parsedSkills));
+    fd.append('GdprConsentGiven', 'true');
 
-        return postOrThrow('applicant', urls.applicantsUrl + '/import-cv', { method: 'POST', body: fd })
-          .then(function(data) { return data.applicant && data.applicant.Id; });
-      }
-
-      var applicantPayload = {
-        FirstName: firstName,
-        LastName:  lastName,
-        Email:     email,
-        GdprConsentGiven: true,
-        GdprConsentDate:  new Date().toISOString(),
-      };
-      if (phone)                applicantPayload.Phone             = phone;
-      if (position)             applicantPayload.CurrentJobTitle   = position;
-      if (company)              applicantPayload.CurrentCompany    = company;
-      if (city)                 applicantPayload.City              = city;
-      if (country)              applicantPayload.Country           = country;
-      if (yoe)                  applicantPayload.YearsOfExperience = parseInt(yoe, 10);
-      if (linkedin)             applicantPayload.LinkedInUrl       = linkedin;
-      if (remotePreference)     applicantPayload.Tags              = remotePreference;
-      if (willingToRelocate)    applicantPayload.WillingToRelocate = true;
-      if (parsedSkills.length)  applicantPayload.Skills            = parsedSkills.slice();
-
-      return postOrThrow('applicant', urls.applicantsUrl, {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify(applicantPayload),
-      }).then(function(data) { return data.Id; });
-    }
-
-    // Step 1: create the applicant, or reuse the one a failed earlier attempt already created.
-    var knownApplicantId = applicantMemory.get(email);
-    var applicantPromise = knownApplicantId
-      ? Promise.resolve(knownApplicantId)
-      : createApplicant().then(function(id) {
-          if (!id) throw new ApplyRequestError('applicant', 500, {});
-          applicantMemory.set(email, id);
-          return id;
-        });
-
-    applicantPromise
-      .then(function(applicantId) {
-        // Step 2: create the application.
-        return postOrThrow('application', urls.applicationsUrl, {
-          method:  'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body:    JSON.stringify({ JobId: jobId, ApplicantId: applicantId }),
-        });
-      })
-      .then(function() {
-        applicantMemory.clear();
+    postOrThrow(urls.applyUrl, { method: 'POST', body: fd })
+      .then(function(result) {
+        if (result && result.cvStored === false) console.error('[apply] application stored without its CV');
         showSuccess();
       })
       .catch(function(err) {
-        var refused = err instanceof ApplyRequestError ? err : new ApplyRequestError('application', -1, {});
-        console.error('[apply] submission failed', { step: refused.step, status: refused.status, error: err });
-        // The remembered applicant is gone or refused, so the next attempt must create a new one.
-        var refusedApplicant = refused.status === 400 && /^applicantid$/i.test(String(refused.body.field || ''));
-        if (refused.step === 'application' && (refused.status === 404 || refusedApplicant)) applicantMemory.clear();
-        var described = ApplyRules.describeApplyError(refused.step, refused.status, refused.body);
+        var refused = err instanceof ApplyRequestError ? err : new ApplyRequestError(-1, {});
+        console.error('[apply] submission failed', { status: refused.status, error: err });
+        var described = ApplyRules.describeApplyError(refused.status, refused.body);
         if (described.field) showFieldError(described.field, described.fieldMessage);
         showError(described.message);
       });

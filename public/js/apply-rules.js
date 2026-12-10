@@ -23,6 +23,7 @@
     yearsofexperience: 'yoe',
     file: 'cv',
     cv: 'cv',
+    gdprconsentgiven: 'terms',
   };
 
   var MESSAGES = {
@@ -85,16 +86,16 @@
     return errors;
   }
 
-  // step is 'applicant' or 'application'; status 0 means the request never got an answer. The
+  // status 0 means the request never got an answer. The
   // server's own text is never shown: it is written for developers and a 5xx may carry internals.
-  function describeApplyError(step, status, body) {
+  function describeApplyError(status, body) {
     var serverField = body && typeof body.field === 'string' ? body.field.toLowerCase() : '';
     var field = SERVER_FIELDS[serverField];
     if (status === 0) return { message: 'We could not reach our server. Please check your connection and try again.' };
     if (status === 400 && field) return { field: field, fieldMessage: MESSAGES.refusedField, message: 'Please check the highlighted field.' };
     if (status === 400) return { message: 'Some of your details were not accepted. Please check the form and try again.' };
-    if (status === 409 && step === 'application') return { message: 'You have already applied for this position.' };
-    if (status === 409) return { message: 'We already have a profile with these details. Please contact us directly to apply.' };
+    if (status === 409 && serverField === 'jobid') return { message: 'This position is no longer accepting applications.' };
+    if (status === 409) return { message: 'We could not accept this application. Please contact us directly to apply.' };
     if (status === 413) return { field: 'cv', fieldMessage: MESSAGES.cvSize, message: MESSAGES.cvSize };
     if (status === 415) return { field: 'cv', fieldMessage: MESSAGES.cvType, message: MESSAGES.cvType };
     if (status === 422) return { message: 'Please fill in your name and email address.' };
@@ -102,51 +103,10 @@
     return { message: 'Something went wrong on our side. Please try again in a few minutes or contact us directly.' };
   }
 
-  // Creating the applicant and the application are two requests. When the second fails, the
-  // applicant already exists, so a retry must reuse it instead of creating a second one. The id
-  // is kept for the browser tab's session, tied to the email it was created with.
-  var STORAGE_KEY = 'recruitxp.careers.pendingApplicant';
-
-  function createApplicantMemory(storage) {
-    var fallback = null;
-
-    function read() {
-      if (!storage) return fallback;
-      try {
-        var raw = storage.getItem(STORAGE_KEY);
-        return raw ? JSON.parse(raw) : null;
-      } catch (storageError) {
-        console.error('[apply] cannot read the pending applicant', storageError);
-        return fallback;
-      }
-    }
-
-    function write(entry) {
-      fallback = entry;
-      if (!storage) return;
-      try {
-        if (entry) storage.setItem(STORAGE_KEY, JSON.stringify(entry));
-        else storage.removeItem(STORAGE_KEY);
-      } catch (storageError) {
-        console.error('[apply] cannot store the pending applicant', storageError);
-      }
-    }
-
-    return {
-      get: function (email) {
-        var entry = read();
-        return entry && entry.email === String(email).toLowerCase() ? entry.id : null;
-      },
-      set: function (email, id) { write({ email: String(email).toLowerCase(), id: id }); },
-      clear: function () { write(null); },
-    };
-  }
-
   return {
     LIMITS: LIMITS,
     validateApplication: validateApplication,
     validateCvFile: validateCvFile,
     describeApplyError: describeApplyError,
-    createApplicantMemory: createApplicantMemory,
   };
 });

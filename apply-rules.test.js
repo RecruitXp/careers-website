@@ -2,7 +2,7 @@
 
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { validateApplication, validateCvFile, describeApplyError, createApplicantMemory } = require('./public/js/apply-rules.js');
+const { validateApplication, validateCvFile, describeApplyError } = require('./public/js/apply-rules.js');
 
 const valid = {
   first: 'Ana', last: 'Silva', email: 'ana@example.com', phone: '+351 910 000 000',
@@ -62,7 +62,7 @@ describe('validateCvFile', () => {
 
 describe('describeApplyError', () => {
   test('marks the field the server named', () => {
-    const described = describeApplyError('applicant', 400, { error: 'Email too long', field: 'Email' });
+    const described = describeApplyError(400, { error: 'Email too long', field: 'Email' });
     assert.equal(described.field, 'email');
     assert.ok(described.fieldMessage);
     assert.doesNotMatch(described.message, /too long/);
@@ -71,57 +71,21 @@ describe('describeApplyError', () => {
   test('never shows the server text', () => {
     const internal = 'duplicate key value violates unique constraint "applicants_pkey"';
     for (const status of [400, 409, 500, 502]) {
-      assert.doesNotMatch(describeApplyError('applicant', status, { error: internal }).message, /constraint/);
+      assert.doesNotMatch(describeApplyError(status, { error: internal }).message, /constraint/);
     }
   });
 
-  test('tells a duplicate application apart from a duplicate applicant', () => {
-    assert.match(describeApplyError('application', 409, {}).message, /already applied/);
-    assert.doesNotMatch(describeApplyError('applicant', 409, {}).message, /already applied/);
+  test('says when the position no longer takes applications', () => {
+    assert.match(describeApplyError(409, { error: 'The job is not open for applications', field: 'JobId' }).message, /no longer accepting/);
+    assert.doesNotMatch(describeApplyError(409, {}).message, /no longer accepting/);
+  });
+
+  test('points a refused consent at the terms checkbox', () => {
+    assert.equal(describeApplyError(400, { error: 'Consent required', field: 'GdprConsentGiven' }).field, 'terms');
   });
 
   test('explains an unreachable server and a CV that is too large', () => {
-    assert.match(describeApplyError('applicant', 0, {}).message, /connection/);
-    assert.equal(describeApplyError('applicant', 413, {}).field, 'cv');
-  });
-});
-
-describe('createApplicantMemory', () => {
-  function fakeStorage() {
-    const data = new Map();
-    return {
-      getItem: (key) => (data.has(key) ? data.get(key) : null),
-      setItem: (key, value) => data.set(key, String(value)),
-      removeItem: (key) => data.delete(key),
-    };
-  }
-
-  test('reuses the applicant created for the same email', () => {
-    const memory = createApplicantMemory(fakeStorage());
-    memory.set('Ana@Example.com', 'applicant-1');
-    assert.equal(memory.get('ana@example.com'), 'applicant-1');
-    assert.equal(memory.get('other@example.com'), null);
-  });
-
-  test('survives a reload through the storage and forgets on clear', () => {
-    const storage = fakeStorage();
-    createApplicantMemory(storage).set('ana@example.com', 'applicant-1');
-    const reloaded = createApplicantMemory(storage);
-    assert.equal(reloaded.get('ana@example.com'), 'applicant-1');
-    reloaded.clear();
-    assert.equal(createApplicantMemory(storage).get('ana@example.com'), null);
-  });
-
-  test('keeps working in memory when storage throws', () => {
-    const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }, removeItem() {} };
-    const originalError = console.error;
-    console.error = () => {};
-    try {
-      const memory = createApplicantMemory(broken);
-      memory.set('ana@example.com', 'applicant-1');
-      assert.equal(memory.get('ana@example.com'), 'applicant-1');
-    } finally {
-      console.error = originalError;
-    }
+    assert.match(describeApplyError(0, {}).message, /connection/);
+    assert.equal(describeApplyError(413, {}).field, 'cv');
   });
 });
