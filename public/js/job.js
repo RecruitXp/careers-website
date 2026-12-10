@@ -14,9 +14,13 @@
   // see them; only the logo is built here.
   const logoEl = document.getElementById('company-logo');
   if (CONFIG.company.logo) {
-    logoEl.innerHTML = '<img src="' + CONFIG.company.logo + '" alt="' + (CONFIG.company.logoAlt || CONFIG.company.name) + '" class="h-8 w-auto">';
+    const img = document.createElement('img');
+    img.src = CONFIG.company.logo;
+    img.alt = CONFIG.company.logoAlt || CONFIG.company.name;
+    img.className = 'h-8 w-auto';
+    logoEl.replaceChildren(img);
   } else {
-    logoEl.innerHTML = '<span class="text-xl font-bold accent-text">' + CONFIG.company.name + '</span>';
+    logoEl.replaceChildren(makeEl('span', 'text-xl font-bold accent-text', CONFIG.company.name));
   }
 
   function setText(id, text) {
@@ -25,44 +29,15 @@
   }
 
   // ── 3. Helpers ─────────────────────────────────────────────────────────── //
-  function mdToHtml(md) {
-    if (!md) return '';
-    function esc(s) {
-      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
-    function inline(s) {
-      return esc(s)
-        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*([^*\n]+)\*/g,   '<em>$1</em>')
-        .replace(/_([^_\n]+)_/g,     '<em>$1</em>')
-        .replace(/`([^`]+)`/g,       '<code>$1</code>')
-        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-    }
-    const lines = md.split('\n');
-    let html = '', inList = false;
-    for (const line of lines) {
-      if (/^### /.test(line)) {
-        if (inList) { html += '</ul>'; inList = false; }
-        html += '<h3>' + inline(line.slice(4).trim()) + '</h3>';
-      } else if (/^## /.test(line)) {
-        if (inList) { html += '</ul>'; inList = false; }
-        html += '<h2>' + inline(line.slice(3).trim()) + '</h2>';
-      } else if (/^# /.test(line)) {
-        if (inList) { html += '</ul>'; inList = false; }
-        html += '<h1>' + inline(line.slice(2).trim()) + '</h1>';
-      } else if (/^- /.test(line)) {
-        if (!inList) { html += '<ul>'; inList = true; }
-        html += '<li>' + inline(line.slice(2)) + '</li>';
-      } else if (line.trim() === '') {
-        if (inList) { html += '</ul>'; inList = false; }
-      } else {
-        if (inList) { html += '</ul>'; inList = false; }
-        html += '<p>' + inline(line) + '</p>';
-      }
-    }
-    if (inList) html += '</ul>';
-    return html;
+  // Job fields are recruiter-typed text: they are put on the page as text nodes, never as HTML.
+  function makeEl(tag, className, text) {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.textContent = text;
+    return el;
   }
+
+  var mdToHtml = SafeHtml.mdToHtml;
 
   // The job arrives as the domain shape from job-service's published-jobs endpoint (PascalCase
   // keys, the stored values) — not as schema.org. The JobPosting JSON-LD is built server-side and
@@ -133,17 +108,19 @@
 
     var skillsWrap = document.getElementById('job-skills-wrap');
     if (job.Skills && job.Skills.length) {
-      document.getElementById('job-skills').innerHTML = job.Skills
-        .map(function(s) { return '<span class="text-sm px-3 py-1 rounded-full tag-skill font-medium">' + s + '</span>'; })
-        .join('');
+      document.getElementById('job-skills').replaceChildren.apply(
+        document.getElementById('job-skills'),
+        job.Skills.map(function(s) { return makeEl('span', 'text-sm px-3 py-1 rounded-full tag-skill font-medium', s); })
+      );
       skillsWrap.classList.remove('hidden');
     }
 
     var beneWrap = document.getElementById('job-benefits-wrap');
     if (job.Benefits && job.Benefits.length) {
-      document.getElementById('job-benefits').innerHTML = job.Benefits
-        .map(function(b) { return '<span class="text-sm px-3 py-1 rounded-full bg-green-50 text-green-700 font-medium">✓ ' + b + '</span>'; })
-        .join('');
+      document.getElementById('job-benefits').replaceChildren.apply(
+        document.getElementById('job-benefits'),
+        job.Benefits.map(function(b) { return makeEl('span', 'text-sm px-3 py-1 rounded-full bg-green-50 text-green-700 font-medium', '✓ ' + b); })
+      );
       beneWrap.classList.remove('hidden');
     }
 
@@ -172,6 +149,42 @@
   }
 
   // ── 7. Apply modal ───────────────────────────────────────────────────────── //
+  // Inputs that can carry their own message, keyed as ApplyRules names them.
+  var FIELD_INPUTS = {
+    first: 'f-first', last: 'f-last', email: 'f-email', phone: 'f-phone',
+    linkedin: 'f-linkedin', yoe: 'f-yoe', cv: 'f-cv', terms: 'f-terms',
+  };
+  var applicantMemory = ApplyRules.createApplicantMemory(sessionStorageOrNull());
+
+  function sessionStorageOrNull() {
+    try {
+      return window.sessionStorage;
+    } catch (storageError) {
+      console.error('[apply] sessionStorage is not available', storageError);
+      return null;
+    }
+  }
+
+  function clearFieldErrors() {
+    Object.keys(FIELD_INPUTS).forEach(function(key) {
+      var input = document.getElementById(FIELD_INPUTS[key]);
+      var message = document.getElementById(FIELD_INPUTS[key] + '-error');
+      input.removeAttribute('aria-invalid');
+      input.classList.remove('border-red-500');
+      if (message) { message.textContent = ''; message.classList.add('hidden'); }
+    });
+    document.getElementById('f-cv-label').classList.remove('border-red-500');
+  }
+
+  function showFieldError(key, text) {
+    var input = document.getElementById(FIELD_INPUTS[key]);
+    var message = document.getElementById(FIELD_INPUTS[key] + '-error');
+    input.setAttribute('aria-invalid', 'true');
+    if (key === 'cv') document.getElementById('f-cv-label').classList.add('border-red-500');
+    else input.classList.add('border-red-500');
+    if (message) { message.textContent = text; message.classList.remove('hidden'); }
+  }
+
   function openApply() {
     document.getElementById('apply-form').reset();
     // Restore job ID and title after reset
@@ -180,6 +193,7 @@
     document.getElementById('apply-form').classList.remove('hidden');
     document.getElementById('apply-success').classList.add('hidden');
     document.getElementById('apply-error').classList.add('hidden');
+    clearFieldErrors();
     var btn = document.getElementById('apply-submit');
     btn.disabled    = false;
     btn.textContent = 'Submit Application';
@@ -187,7 +201,7 @@
     document.getElementById('f-terms').checked    = false;
     document.getElementById('f-relocate').checked = false;
     parsedSkills = [];
-    document.getElementById('f-skills-tags').innerHTML = '';
+    document.getElementById('f-skills-tags').replaceChildren();
     document.getElementById('f-skill-input').value = '';
     document.getElementById('f-cv-parsing').classList.add('hidden');
     document.getElementById('apply-modal').classList.add('open');
@@ -198,16 +212,20 @@
   }
 
   // ── 8. CV upload → auto-fill ────────────────────────────────────────────── //
+  // Skills come from the uploaded CV, so they are built as nodes, never as HTML.
   function renderSkillTags() {
     var container = document.getElementById('f-skills-tags');
-    container.innerHTML = parsedSkills.map(function(skill) {
-      return '<button type="button" title="Remove" onclick="JS.removeSkill(\'' + skill.replace(/'/g, "\\'") + '\')"'
-        + ' class="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full font-medium tag-skill hover:opacity-75 transition-opacity">'
-        + skill
-        + '<svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">'
+    container.replaceChildren.apply(container, parsedSkills.map(function(skill) {
+      var button = makeEl('button', 'inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full font-medium tag-skill hover:opacity-75 transition-opacity', skill);
+      button.type  = 'button';
+      button.title = 'Remove';
+      button.insertAdjacentHTML('beforeend',
+        '<svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">'
         + '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/>'
-        + '</svg></button>';
-    }).join('');
+        + '</svg>');
+      button.addEventListener('click', function() { removeSkill(skill); });
+      return button;
+    }));
   }
 
   document.getElementById('f-cv').addEventListener('change', function () {
@@ -215,6 +233,14 @@
     if (!file) return;
 
     document.getElementById('f-cv-label-text').textContent = file.name;
+    clearFieldError('cv');
+
+    // A file the server would refuse is neither parsed nor sent.
+    var cvError = ApplyRules.validateCvFile(file);
+    if (cvError) {
+      showFieldError('cv', cvError);
+      return;
+    }
 
     var cvParseUrl = CONFIG.apply.cvParseUrl;
     if (!cvParseUrl) return; // dev mode — skip parse
@@ -225,7 +251,10 @@
     fd.append('file', file);
 
     fetch(cvParseUrl, { method: 'POST', body: fd })
-      .then(function(res) { return res.json(); })
+      .then(function(res) {
+        if (!res.ok) throw new Error('CV parse answered ' + res.status);
+        return res.json();
+      })
       .then(function(data) {
         var p = data.parsed || {};
         var fFirst    = document.getElementById('f-first');
@@ -253,19 +282,58 @@
           renderSkillTags();
         }
       })
-      .catch(function() { /* silent — user fills manually */ })
+      .catch(function(parseError) {
+        // Not shown: the candidate fills the fields by hand.
+        console.error('[apply] CV parse failed', parseError);
+      })
       .finally(function() {
         document.getElementById('f-cv-parsing').classList.add('hidden');
       });
   });
 
+  function clearFieldError(key) {
+    var input = document.getElementById(FIELD_INPUTS[key]);
+    var message = document.getElementById(FIELD_INPUTS[key] + '-error');
+    input.removeAttribute('aria-invalid');
+    input.classList.remove('border-red-500');
+    if (key === 'cv') document.getElementById('f-cv-label').classList.remove('border-red-500');
+    if (message) { message.textContent = ''; message.classList.add('hidden'); }
+  }
+
   // ── 9. Form submit ──────────────────────────────────────────────────────── //
+  // A refused request: which call failed, its status (0 = no answer) and its JSON body.
+  function ApplyRequestError(step, status, body) {
+    this.step   = step;
+    this.status = status;
+    this.body   = body || {};
+  }
+
+  function readJsonOrEmpty(res) {
+    return res.json().catch(function(parseError) {
+      console.error('[apply] response body is not JSON', res.status, parseError);
+      return {};
+    });
+  }
+
+  function postOrThrow(step, url, init) {
+    return fetch(url, init)
+      .catch(function(networkError) {
+        console.error('[apply] ' + step + ' request failed', networkError);
+        throw new ApplyRequestError(step, 0, {});
+      })
+      .then(function(res) {
+        return readJsonOrEmpty(res).then(function(body) {
+          if (!res.ok) throw new ApplyRequestError(step, res.status, body);
+          return body;
+        });
+      });
+  }
+
   document.getElementById('apply-form').addEventListener('submit', function(e) {
     e.preventDefault();
     var btn = document.getElementById('apply-submit');
-    btn.disabled    = true;
-    btn.textContent = 'Sending…';
     document.getElementById('apply-error').classList.add('hidden');
+    clearFieldErrors();
 
     var jobId     = document.getElementById('apply-job-id').value;
     var firstName = document.getElementById('f-first').value.trim();
@@ -283,26 +351,6 @@
     var cvFile    = document.getElementById('f-cv').files && document.getElementById('f-cv').files[0];
     var termsChecked = document.getElementById('f-terms').checked;
 
-    if (!termsChecked) {
-      btn.disabled    = false;
-      btn.textContent = 'Submit Application';
-      showError('Please accept the Terms & Conditions to continue.');
-      return;
-    }
-    if (!phone) {
-      btn.disabled    = false;
-      btn.textContent = 'Submit Application';
-      showError('Please enter your phone number.');
-      return;
-    }
-    var emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      btn.disabled    = false;
-      btn.textContent = 'Submit Application';
-      showError('Please enter a valid email address.');
-      return;
-    }
-
     function showSuccess() {
       document.getElementById('apply-form').classList.add('hidden');
       document.getElementById('apply-success').classList.remove('hidden');
@@ -311,9 +359,24 @@
       btn.disabled    = false;
       btn.textContent = 'Submit Application';
       var el = document.getElementById('apply-error');
-      el.textContent = msg || 'Something went wrong. Please try again or contact us directly.';
+      el.textContent = msg;
       el.classList.remove('hidden');
     }
+
+    var errors = ApplyRules.validateApplication({
+      first: firstName, last: lastName, email: email, phone: phone,
+      linkedin: linkedin, yoe: yoe, cv: cvFile || null, terms: termsChecked,
+    });
+    var errorKeys = Object.keys(errors);
+    if (errorKeys.length) {
+      errorKeys.forEach(function(key) { showFieldError(key, errors[key]); });
+      showError(errorKeys.length === 1 && errors.terms ? errors.terms : 'Please check the highlighted fields.');
+      document.getElementById(FIELD_INPUTS[errorKeys[0]]).focus();
+      return;
+    }
+
+    btn.disabled    = true;
+    btn.textContent = 'Sending…';
 
     var urls = CONFIG.apply;
 
@@ -323,40 +386,29 @@
       return;
     }
 
-    // Step 1 — create applicant (with CV file if provided, else JSON)
-    var applicantPromise;
-    if (cvFile) {
-      var fd = new FormData();
-      fd.append('file', cvFile);
-      fd.append('FirstName', firstName);
-      fd.append('LastName', lastName);
-      fd.append('Email', email);
-      if (phone)    fd.append('Phone',             phone);
-      if (position) fd.append('CurrentJobTitle',   position);
-      if (company)  fd.append('CurrentCompany',    company);
-      if (city)     fd.append('City',              city);
-      if (country)  fd.append('Country',           country);
-      if (yoe)      fd.append('YearsOfExperience', yoe);
-      if (linkedin) fd.append('LinkedInUrl',       linkedin);
-      if (remotePreference)  fd.append('Tags',              remotePreference);
-      if (willingToRelocate) fd.append('WillingToRelocate', 'true');
-      if (parsedSkills.length) fd.append('Skills', JSON.stringify(parsedSkills));
-      fd.append('GdprConsentGiven', 'true');
+    function createApplicant() {
+      if (cvFile) {
+        var fd = new FormData();
+        fd.append('file', cvFile);
+        fd.append('FirstName', firstName);
+        fd.append('LastName', lastName);
+        fd.append('Email', email);
+        if (phone)    fd.append('Phone',             phone);
+        if (position) fd.append('CurrentJobTitle',   position);
+        if (company)  fd.append('CurrentCompany',    company);
+        if (city)     fd.append('City',              city);
+        if (country)  fd.append('Country',           country);
+        if (yoe)      fd.append('YearsOfExperience', yoe);
+        if (linkedin) fd.append('LinkedInUrl',       linkedin);
+        if (remotePreference)  fd.append('Tags',              remotePreference);
+        if (willingToRelocate) fd.append('WillingToRelocate', 'true');
+        if (parsedSkills.length) fd.append('Skills', JSON.stringify(parsedSkills));
+        fd.append('GdprConsentGiven', 'true');
 
-      applicantPromise = fetch(urls.applicantsUrl + '/import-cv', {
-        method: 'POST',
-        body:   fd,
-      })
-        .then(function(res) {
-          if (!res.ok) return res.json().then(function(d) { throw new Error('applicant ' + res.status + ': ' + (d.error || JSON.stringify(d))); });
-          return res.json();
-        })
-        .then(function(data) {
-          var id = data.applicant && data.applicant.Id;
-          if (!id) throw new Error('no applicant Id returned from import-cv: ' + JSON.stringify(data));
-          return id;
-        });
-    } else {
+        return postOrThrow('applicant', urls.applicantsUrl + '/import-cv', { method: 'POST', body: fd })
+          .then(function(data) { return data.applicant && data.applicant.Id; });
+      }
+
       var applicantPayload = {
         FirstName: firstName,
         LastName:  lastName,
@@ -375,38 +427,45 @@
       if (willingToRelocate)    applicantPayload.WillingToRelocate = true;
       if (parsedSkills.length)  applicantPayload.Skills            = parsedSkills.slice();
 
-      applicantPromise = fetch(urls.applicantsUrl, {
+      return postOrThrow('applicant', urls.applicantsUrl, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify(applicantPayload),
-      })
-        .then(function(res) {
-          if (!res.ok) return res.json().then(function(d) { throw new Error('applicant ' + res.status + ': ' + (d.error || JSON.stringify(d))); });
-          return res.json();
-        })
-        .then(function(data) {
-          var id = data.Id;
-          if (!id) throw new Error('no applicant Id returned: ' + JSON.stringify(data));
+      }).then(function(data) { return data.Id; });
+    }
+
+    // Step 1: create the applicant, or reuse the one a failed earlier attempt already created.
+    var knownApplicantId = applicantMemory.get(email);
+    var applicantPromise = knownApplicantId
+      ? Promise.resolve(knownApplicantId)
+      : createApplicant().then(function(id) {
+          if (!id) throw new ApplyRequestError('applicant', 500, {});
+          applicantMemory.set(email, id);
           return id;
         });
-    }
 
     applicantPromise
       .then(function(applicantId) {
-        // Step 2 — create application
-        return fetch(urls.applicationsUrl, {
+        // Step 2: create the application.
+        return postOrThrow('application', urls.applicationsUrl, {
           method:  'POST',
           headers: { 'Content-Type': 'application/json' },
           body:    JSON.stringify({ JobId: jobId, ApplicantId: applicantId }),
         });
       })
-      .then(function(res) {
-        if (!res.ok) return res.json().then(function(d) { throw new Error('application ' + res.status + ': ' + (d.error || JSON.stringify(d))); });
+      .then(function() {
+        applicantMemory.clear();
         showSuccess();
       })
       .catch(function(err) {
-        console.error('[apply]', err);
-        showError(err.message);
+        var refused = err instanceof ApplyRequestError ? err : new ApplyRequestError('application', -1, {});
+        console.error('[apply] submission failed', { step: refused.step, status: refused.status, error: err });
+        // The remembered applicant is gone or refused, so the next attempt must create a new one.
+        var refusedApplicant = refused.status === 400 && /^applicantid$/i.test(String(refused.body.field || ''));
+        if (refused.step === 'application' && (refused.status === 404 || refusedApplicant)) applicantMemory.clear();
+        var described = ApplyRules.describeApplyError(refused.step, refused.status, refused.body);
+        if (described.field) showFieldError(described.field, described.fieldMessage);
+        showError(described.message);
       });
   });
 

@@ -14,9 +14,9 @@
   // rendered into the HTML by server.js so crawlers see it; only the logo is built here.
   const logoEl = document.getElementById('company-logo');
   if (CONFIG.company.logo) {
-    logoEl.innerHTML = '<img src="' + CONFIG.company.logo + '" alt="' + (CONFIG.company.logoAlt || CONFIG.company.name) + '" class="h-8 w-auto">';
+    logoEl.innerHTML = '<img src="' + SafeHtml.escapeHtml(CONFIG.company.logo) + '" alt="' + SafeHtml.escapeHtml(CONFIG.company.logoAlt || CONFIG.company.name) + '" class="h-8 w-auto">';
   } else {
-    logoEl.innerHTML = '<span class="text-xl font-bold accent-text">' + CONFIG.company.name + '</span>';
+    logoEl.innerHTML = '<span class="text-xl font-bold accent-text">' + SafeHtml.escapeHtml(CONFIG.company.name) + '</span>';
   }
 
   function setText(id, text) {
@@ -30,49 +30,10 @@
   let filterMode   = 'all';
   let searchQuery  = '';
 
-  // ── 4. Markdown → safe HTML ────────────────────────────────────────────── //
-  function mdToHtml(md) {
-    if (!md) return '';
-
-    // Escape HTML, then apply inline markdown patterns
-    function esc(s) {
-      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
-    function inline(s) {
-      return esc(s)
-        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*([^*\n]+)\*/g,   '<em>$1</em>')
-        .replace(/_([^_\n]+)_/g,     '<em>$1</em>')
-        .replace(/`([^`]+)`/g,       '<code>$1</code>')
-        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-    }
-
-    const lines = md.split('\n');
-    let html = '', inList = false;
-
-    for (const line of lines) {
-      if (/^### /.test(line)) {
-        if (inList) { html += '</ul>'; inList = false; }
-        html += '<h3>' + inline(line.slice(4).trim()) + '</h3>';
-      } else if (/^## /.test(line)) {
-        if (inList) { html += '</ul>'; inList = false; }
-        html += '<h2>' + inline(line.slice(3).trim()) + '</h2>';
-      } else if (/^# /.test(line)) {
-        if (inList) { html += '</ul>'; inList = false; }
-        html += '<h1>' + inline(line.slice(2).trim()) + '</h1>';
-      } else if (/^- /.test(line)) {
-        if (!inList) { html += '<ul>'; inList = true; }
-        html += '<li>' + inline(line.slice(2)) + '</li>';
-      } else if (line.trim() === '') {
-        if (inList) { html += '</ul>'; inList = false; }
-      } else {
-        if (inList) { html += '</ul>'; inList = false; }
-        html += '<p>' + inline(line) + '</p>';
-      }
-    }
-    if (inList) html += '</ul>';
-    return html;
-  }
+  // ── 4. Escaping ─────────────────────────────────────────────────────────── //
+  // Job fields are recruiter-typed text and the cards are built as an HTML string, so every value
+  // goes through escapeHtml.
+  var esc = SafeHtml.escapeHtml;
 
   // ── 5. Formatters ──────────────────────────────────────────────────────── //
   // Jobs arrive as the domain shape from job-service's published-jobs endpoint (PascalCase keys,
@@ -125,24 +86,24 @@
     const location = loc(job);
 
     var badges = '';
-    if (mode)   badges += '<span class="text-xs px-2.5 py-1 rounded-full font-medium ' + modeColorClass(mode) + '">' + mode + '</span>';
-    if (type)   badges += '<span class="text-xs px-2.5 py-1 rounded-full font-medium bg-gray-100 text-gray-600">' + type + '</span>';
-    if (xp)     badges += '<span class="text-xs px-2.5 py-1 rounded-full font-medium bg-gray-100 text-gray-600">' + xp + '</span>';
-    if (salary) badges += '<span class="text-xs px-2.5 py-1 rounded-full font-medium" style="background:color-mix(in srgb,var(--color-secondary) 12%,#fff);color:var(--color-secondary-dark)">' + salary + '</span>';
+    if (mode)   badges += '<span class="text-xs px-2.5 py-1 rounded-full font-medium ' + modeColorClass(mode) + '">' + esc(mode) + '</span>';
+    if (type)   badges += '<span class="text-xs px-2.5 py-1 rounded-full font-medium bg-gray-100 text-gray-600">' + esc(type) + '</span>';
+    if (xp)     badges += '<span class="text-xs px-2.5 py-1 rounded-full font-medium bg-gray-100 text-gray-600">' + esc(xp) + '</span>';
+    if (salary) badges += '<span class="text-xs px-2.5 py-1 rounded-full font-medium" style="background:color-mix(in srgb,var(--color-secondary) 12%,#fff);color:var(--color-secondary-dark)">' + esc(salary) + '</span>';
 
     var skillsHtml = '';
     if (skills.length) {
       skillsHtml = '<div class="flex flex-wrap gap-1.5">'
-        + skills.map(function(s) { return '<span class="text-xs px-2 py-0.5 rounded-md tag-skill font-medium">' + s + '</span>'; }).join('')
+        + skills.map(function(s) { return '<span class="text-xs px-2 py-0.5 rounded-md tag-skill font-medium">' + esc(s) + '</span>'; }).join('')
         + (extra ? '<span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-500">+' + extra + '</span>' : '')
         + '</div>';
     }
 
-    return '<a href="/jobs/' + slug + '" class="group bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 p-6 flex flex-col gap-4 no-underline text-current block">'
+    return '<a href="/jobs/' + esc(encodeURIComponent(slug)) + '" class="group bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 p-6 flex flex-col gap-4 no-underline text-current block">'
       + '<div class="flex items-start justify-between gap-3">'
         + '<div class="min-w-0">'
-          + '<h3 class="font-semibold text-gray-900 text-base leading-snug">' + job.Title + '</h3>'
-          + (location ? '<p class="text-sm text-gray-500 mt-0.5">' + location + '</p>' : '')
+          + '<h3 class="font-semibold text-gray-900 text-base leading-snug">' + esc(job.Title) + '</h3>'
+          + (location ? '<p class="text-sm text-gray-500 mt-0.5">' + esc(location) + '</p>' : '')
         + '</div>'
         + '<span class="text-xs text-gray-400 whitespace-nowrap shrink-0 mt-0.5">' + posted + '</span>'
       + '</div>'
