@@ -31,7 +31,9 @@ whatever your brand needs. It's yours.
    docker build -t careers-website .
    docker run -p 3000:3000 \
      -e API_KEY="rxp_your_key_here" \
-     -e JOBS_API_URL="https://job-api.app.recruitxp.com/api/published-jobs" \
+     -e JOBS_API_URL="https://api.recruitxp.com/api/published-jobs" \
+     -e APPLICANTS_URL="https://api.recruitxp.com/api/applicants" \
+     -e CV_PARSE_URL="https://api.recruitxp.com/api/applicants/parse-cv" \
      -e BASE_URL="https://careers.yourcompany.com" \
      -e COMPANY_NAME="Your Company" \
      -e COMPANY_COUNTRY="PT" \
@@ -66,13 +68,13 @@ All configuration is environment variables, read once at startup.
 | Variable | Required | Description |
 |---|---|---|
 | `API_KEY` | **yes — exits if unset** | Your RecruitXp public API key (see "Getting an API key" above). Carries your account on every request, so a missing key fails loudly at startup rather than silently showing no jobs. |
-| `JOBS_API_URL` | yes in practice | RecruitXp's published-jobs endpoint, e.g. `https://job-api.app.recruitxp.com/api/published-jobs`. Without it, no jobs are shown. |
+| `JOBS_API_URL` | yes in practice | RecruitXp's published-jobs endpoint, `https://api.recruitxp.com/api/published-jobs`. Without it, no jobs are shown. |
 | `BASE_URL` | yes in practice | This site's public address, e.g. `https://careers.yourcompany.com`. Every published link is built from it — the canonical URL, the JSON-LD `url` and the sitemap — so search engines see the right domain. Without it, the structured data is omitted rather than published with a wrong URL. |
 | `COMPANY_NAME` | yes | Your company's name, shown on the page and in the structured data. |
 | `COMPANY_COUNTRY` | recommended | ISO-3166 country code (e.g. `PT`, `US`) for the job posting's address. Google for Jobs needs it for non-remote roles. |
 | `COMPANY_TAGLINE`, `COMPANY_DESCRIPTION`, `COMPANY_WEBSITE`, `COMPANY_EMAIL` | no | Branding text shown on the page. |
 | `NOINDEX` | no | Set to `true` to keep the whole site out of search engines, for a demo or sample deployment. Every response then carries `X-Robots-Tag: noindex`, the pages carry a `noindex` meta tag and no canonical, `/sitemap.xml` answers 404 and `robots.txt` names no sitemap. `robots.txt` still does not disallow crawling, on purpose: a crawler that may not fetch a page never reads its `noindex`. Off by default. |
-| `APPLICANTS_URL`, `CV_PARSE_URL` | no | RecruitXp's applicant-service endpoints (the single apply call goes to `APPLICANTS_URL`/apply), proxied through `/api/proxy/*` so your API key never reaches the browser. Leave unset to run in demo mode: the apply form simulates success without submitting anywhere. |
+| `APPLICANTS_URL`, `CV_PARSE_URL` | no | RecruitXp's applicant-service endpoints, `https://api.recruitxp.com/api/applicants` and `https://api.recruitxp.com/api/applicants/parse-cv` (the single apply call goes to `APPLICANTS_URL`/apply), proxied through `/api/proxy/*` so your API key never reaches the browser. Leave unset to run in demo mode: the apply form simulates success without submitting anywhere. |
 
 The browser is never given your API key or any RecruitXp URL directly — `/config.js` hands out
 relative `/api/proxy/*` paths, and this server attaches the key on every call.
