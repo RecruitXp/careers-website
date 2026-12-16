@@ -152,7 +152,7 @@
   // Inputs that can carry their own message, keyed as ApplyRules names them.
   var FIELD_INPUTS = {
     first: 'f-first', last: 'f-last', email: 'f-email', phone: 'f-phone',
-    linkedin: 'f-linkedin', yoe: 'f-yoe', cv: 'f-cv', terms: 'f-terms',
+    linkedin: 'f-linkedin', yoe: 'f-yoe', cover: 'f-cover', cv: 'f-cv', terms: 'f-terms',
   };
 
   function clearFieldErrors() {
@@ -324,20 +324,27 @@
     document.getElementById('apply-error').classList.add('hidden');
     clearFieldErrors();
 
-    var jobId     = document.getElementById('apply-job-id').value;
-    var firstName = document.getElementById('f-first').value.trim();
-    var lastName  = document.getElementById('f-last').value.trim();
-    var email     = document.getElementById('f-email').value.trim();
-    var phone     = document.getElementById('f-phone').value.trim();
-    var position  = document.getElementById('f-position').value.trim();
-    var company   = document.getElementById('f-company').value.trim();
-    var city      = document.getElementById('f-city').value.trim();
-    var country   = document.getElementById('f-country').value.trim();
-    var yoe       = document.getElementById('f-yoe').value.trim();
-    var linkedin  = document.getElementById('f-linkedin').value.trim();
-    var willingToRelocate = document.getElementById('f-relocate').checked;
-    var cvFile    = document.getElementById('f-cv').files && document.getElementById('f-cv').files[0];
-    var termsChecked = document.getElementById('f-terms').checked;
+    function trimmed(id) { return document.getElementById(id).value.trim(); }
+
+    var cvInput = document.getElementById('f-cv');
+    var values = {
+      jobId:    document.getElementById('apply-job-id').value,
+      first:    trimmed('f-first'),
+      last:     trimmed('f-last'),
+      email:    trimmed('f-email'),
+      phone:    trimmed('f-phone'),
+      position: trimmed('f-position'),
+      company:  trimmed('f-company'),
+      city:     trimmed('f-city'),
+      country:  trimmed('f-country'),
+      yoe:      trimmed('f-yoe'),
+      linkedin: trimmed('f-linkedin'),
+      cover:    trimmed('f-cover'),
+      relocate: document.getElementById('f-relocate').checked,
+      skills:   parsedSkills,
+      cv:       (cvInput.files && cvInput.files[0]) || null,
+      terms:    document.getElementById('f-terms').checked,
+    };
 
     function showSuccess() {
       document.getElementById('apply-form').classList.add('hidden');
@@ -351,10 +358,7 @@
       el.classList.remove('hidden');
     }
 
-    var errors = ApplyRules.validateApplication({
-      first: firstName, last: lastName, email: email, phone: phone,
-      linkedin: linkedin, yoe: yoe, cv: cvFile || null, terms: termsChecked,
-    });
+    var errors = ApplyRules.validateApplication(values);
     var errorKeys = Object.keys(errors);
     if (errorKeys.length) {
       errorKeys.forEach(function(key) { showFieldError(key, errors[key]); });
@@ -376,21 +380,8 @@
 
     // One request: the applicant and the application are stored together or not at all.
     var fd = new FormData();
-    if (cvFile) fd.append('file', cvFile);
-    fd.append('JobId', jobId);
-    fd.append('FirstName', firstName);
-    fd.append('LastName', lastName);
-    fd.append('Email', email);
-    fd.append('Phone', phone);
-    if (position) fd.append('CurrentJobTitle',   position);
-    if (company)  fd.append('CurrentCompany',    company);
-    if (city)     fd.append('City',              city);
-    if (country)  fd.append('Country',           country);
-    if (yoe)      fd.append('YearsOfExperience', yoe);
-    if (linkedin) fd.append('LinkedInUrl',       linkedin);
-    if (willingToRelocate)   fd.append('WillingToRelocate', 'true');
-    if (parsedSkills.length) fd.append('Skills', JSON.stringify(parsedSkills));
-    fd.append('GdprConsentGiven', 'true');
+    if (values.cv) fd.append('file', values.cv);
+    ApplyRules.applicationFields(values).forEach(function(field) { fd.append(field[0], field[1]); });
 
     postOrThrow(urls.applyUrl, { method: 'POST', body: fd })
       .then(function(result) {

@@ -1,8 +1,10 @@
 'use strict';
 
 const { test, describe } = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
 const assert = require('node:assert/strict');
-const { validateApplication, validateCvFile, describeApplyError } = require('./public/js/apply-rules.js');
+const { validateApplication, validateCvFile, applicationFields, describeApplyError } = require('./public/js/apply-rules.js');
 
 const valid = {
   first: 'Ana', last: 'Silva', email: 'ana@example.com', phone: '+351 910 000 000',
@@ -44,6 +46,53 @@ describe('validateApplication', () => {
     assert.deepEqual(validateApplication({ ...valid, yoe: '0' }), {});
     assert.ok(validateApplication({ ...valid, yoe: '51' }).yoe);
     assert.ok(validateApplication({ ...valid, yoe: '2.5' }).yoe);
+  });
+});
+
+describe('cover letter', () => {
+  test('is optional and takes up to 10000 characters', () => {
+    assert.deepEqual(validateApplication({ ...valid, cover: '' }), {});
+    assert.deepEqual(validateApplication({ ...valid, cover: 'a'.repeat(10000) }), {});
+    assert.match(validateApplication({ ...valid, cover: 'a'.repeat(10001) }).cover, /10000 characters/);
+  });
+
+  test('marks its field when the server refuses it', () => {
+    assert.equal(describeApplyError(400, { field: 'CoverLetter' }).field, 'cover');
+  });
+});
+
+describe('applicationFields', () => {
+  const everything = {
+    jobId: 'job-1', first: 'Ana', last: 'Silva', email: 'ana@example.com', phone: '910000000',
+    position: 'Engineer', company: 'Acme', city: 'Porto', country: 'Portugal', yoe: '5',
+    linkedin: 'https://linkedin.com/in/ana', cover: 'I would like to join.', relocate: true, skills: ['SQL'],
+  };
+
+  test('sends every value the candidate filled in, the cover letter included', () => {
+    assert.deepEqual(Object.fromEntries(applicationFields(everything)), {
+      JobId: 'job-1', FirstName: 'Ana', LastName: 'Silva', Email: 'ana@example.com', Phone: '910000000',
+      CurrentJobTitle: 'Engineer', CurrentCompany: 'Acme', City: 'Porto', Country: 'Portugal', YearsOfExperience: '5',
+      LinkedInUrl: 'https://linkedin.com/in/ana', CoverLetter: 'I would like to join.', WillingToRelocate: 'true',
+      Skills: '["SQL"]', GdprConsentGiven: 'true',
+    });
+  });
+
+  test('leaves out the optional fields that are empty', () => {
+    const names = applicationFields({ jobId: 'job-1', first: 'Ana', last: 'Silva', email: 'a@example.com', phone: '9', cover: '', relocate: false, skills: [] })
+      .map(([name]) => name);
+    assert.deepEqual(names, ['JobId', 'FirstName', 'LastName', 'Email', 'Phone', 'GdprConsentGiven']);
+  });
+
+  test('job.js reads every input of the form', () => {
+    const html = fs.readFileSync(path.join(__dirname, 'public/job.html'), 'utf8');
+    const script = fs.readFileSync(path.join(__dirname, 'public/js/job.js'), 'utf8');
+    const submit = script.slice(script.indexOf("'submit', function"));
+    const ids = [...html.matchAll(/<(?:input|textarea|select)\s+id="(f-[\w-]+)"/g)].map((match) => match[1]);
+
+    assert.ok(ids.includes('f-cover'));
+    // The skill input only feeds the list of skills.
+    const unread = ids.filter((id) => id !== 'f-skill-input' && !submit.includes(`'${id}'`));
+    assert.deepEqual(unread, []);
   });
 });
 

@@ -9,7 +9,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ApplyRules = api;
 })(this, function () {
-  var LIMITS = { name: 100, email: 255, phone: 50, url: 2048, yearsOfExperience: 50, cvBytes: 5 * 1024 * 1024 };
+  var LIMITS = { name: 100, email: 255, phone: 50, url: 2048, coverLetter: 10000, yearsOfExperience: 50, cvBytes: 5 * 1024 * 1024 };
   var CV_EXTENSIONS = ['.pdf', '.doc', '.docx'];
   var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -21,6 +21,7 @@
     phone: 'phone',
     linkedinurl: 'linkedin',
     yearsofexperience: 'yoe',
+    coverletter: 'cover',
     file: 'cv',
     cv: 'cv',
     gdprconsentgiven: 'terms',
@@ -80,10 +81,33 @@
       var years = Number(values.yoe);
       if (!Number.isInteger(years) || years < 0 || years > LIMITS.yearsOfExperience) errors.yoe = MESSAGES.yoe;
     }
+    checkText(errors, 'cover', values.cover, LIMITS.coverLetter, false);
     var cvError = validateCvFile(values.cv);
     if (cvError) errors.cv = cvError;
     if (!values.terms) errors.terms = MESSAGES.terms;
     return errors;
+  }
+
+  // The text fields of the request as [name, value] pairs; an empty optional field is left out.
+  function applicationFields(values) {
+    var optional = [
+      ['CurrentJobTitle', values.position],
+      ['CurrentCompany', values.company],
+      ['City', values.city],
+      ['Country', values.country],
+      ['YearsOfExperience', values.yoe],
+      ['LinkedInUrl', values.linkedin],
+      ['CoverLetter', values.cover],
+      ['WillingToRelocate', values.relocate ? 'true' : ''],
+      ['Skills', values.skills && values.skills.length ? JSON.stringify(values.skills) : ''],
+    ];
+    return [
+      ['JobId', values.jobId],
+      ['FirstName', values.first],
+      ['LastName', values.last],
+      ['Email', values.email],
+      ['Phone', values.phone],
+    ].concat(optional.filter(function (field) { return field[1]; }), [['GdprConsentGiven', 'true']]);
   }
 
   // status 0 means the request never got an answer. The
@@ -107,6 +131,7 @@
     LIMITS: LIMITS,
     validateApplication: validateApplication,
     validateCvFile: validateCvFile,
+    applicationFields: applicationFields,
     describeApplyError: describeApplyError,
   };
 });

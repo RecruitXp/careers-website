@@ -321,9 +321,10 @@
           <label for="f-cover" class="block text-sm font-medium text-gray-700 mb-1.5">
             Cover letter
           </label>
-          <textarea id="f-cover" rows="4"
+          <textarea id="f-cover" rows="4" maxlength="10000" aria-describedby="f-cover-error"
                     placeholder="Tell us why you're a great fit for this role…"
                     class="form-input w-full px-3 py-2.5 text-sm resize-none"></textarea>
+          <p id="f-cover-error" class="hidden mt-1.5 text-xs text-red-600" role="alert"></p>
         </div>
 
         <!-- Willing to Relocate -->
